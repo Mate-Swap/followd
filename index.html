@@ -568,10 +568,10 @@
             <!-- Top Header Bar -->
             <div class="px-4 py-2.5 border-b-[2.5px] border-ink bg-butter/50 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <span class="font-display font-bold text-lg" data-i18n="ai_scout_name">Scout IA</span>
+                <span class="font-display font-bold text-lg" data-i18n="ai_scout_name">Guard IA</span>
                 <span class="text-[11px] font-mono font-bold text-ink/60" data-i18n="ai_scout_role">· Estratega de riesgos</span>
               </div>
-              <span class="text-[10px] font-mono font-extrabold bg-paper border border-ink rounded-full px-2 py-0.5">KIMI + WEB</span>
+              <span class="text-[10px] font-mono font-extrabold bg-paper border border-ink rounded-full px-2 py-0.5">AI powered</span>
             </div>
 
             <!-- URL Quick Scan Bar -->
@@ -1129,14 +1129,14 @@
         en: '* Local heuristic MVP engine: simulates conversational risk profiling and domain/URL insights without live external scraping. Not financial advice.'
       },
       ai_mvp_note_live: {
-        es: '* Conectado en vivo a Kimi AI (Web Search + URL Fetch + LLM) vía tu clave segura en Vercel. Las asignaciones no constituyen asesoramiento financiero.',
-        pt: '* Conectado ao vivo à Kimi AI (Web Search + URL Fetch + LLM) via sua chave segura na Vercel. As alocações não constituem aconselhamento financeiro.',
-        en: '* Powered live by Kimi AI (Web Search + URL Fetch + LLM) via your server-side Vercel key. Allocations are informational, not financial advice.'
+        es: '* Conectado en vivo con tu Agente (Web Search + URL Fetch + LLM) vía tu clave segura en Vercel. Las asignaciones no constituyen asesoramiento financiero.',
+        pt: '* Conectado ao vivo à Agent (Web Search + URL Fetch + LLM) via sua chave segura na Vercel. As alocações não constituem aconselhamento financeiro.',
+        en: '* Powered live by Agent (Web Search + URL Fetch + LLM) via your server-side Vercel key. Allocations are informational, not financial advice.'
       },
       ai_sources_label: {
-        es: 'Fuentes web consultadas (Kimi Search)',
-        pt: 'Fontes web consultadas (Kimi Search)',
-        en: 'Live web sources (Kimi Search)'
+        es: 'Fuentes web consultadas (Agent Search)',
+        pt: 'Fontes web consultadas (Agent Search)',
+        en: 'Live web sources (Agent Search)'
       },
 
       sim_badge: { es: 'SIMULADOR DE MAL DÍA', pt: 'SIMULADOR DE DIA RUIM', en: 'BAD-DAY SIMULATOR' },
@@ -1612,9 +1612,9 @@
           en: 'How does Scout AI work when I paste my company URL?'
         },
         a: {
-          es: 'En Vercel con KIMI_API_KEY activa, nuestro backend (/api/agent) lee tu web y consulta búsquedas en vivo con Kimi Web Search para detectar tu modelo de negocio, competencia y riesgos macro — y luego sintetiza tu cofre anti-cíclico. Si probás offline, corre un motor demo local.',
-          pt: 'Na Vercel com KIMI_API_KEY ativa, nosso backend (/api/agent) lê seu site e faz buscas ao vivo via Kimi Web Search para mapear seu modelo de negócio e riscos macro — montando seu cofre sob medida. Offline, roda um motor demo local.',
-          en: 'When deployed on Vercel with KIMI_API_KEY set, our /api/agent endpoint fetches your site and runs live Kimi Web Search to identify business risks and macro headwinds — then builds a bespoke vault. In offline previews, it uses a fast local demo engine.'
+          es: 'Nuestro Agent lee tu web y consulta búsquedas en vivo para detectar tu modelo de negocio, competencia y riesgos macro — y luego sintetiza tu cofre anti-cíclico. Si probás offline, corre un motor demo local.',
+          pt: 'Nosso Agent lê seu site e faz buscas ao vivo para mapear seu modelo de negócio e riscos macro — montando seu cofre sob medida. Offline, roda um motor demo local.',
+          en: 'Our Agent fetches your site to identify business risks and macro headwinds — then builds a bespoke vault. In offline previews, it uses a fast local demo engine.'
         }
       },
       {
@@ -2183,7 +2183,7 @@
       if (state.agentMode === 'live') {
         pill.className = 'inline-flex items-center gap-1.5 rounded-full bg-mint border-2 border-ink px-2.5 py-0.5 text-[10px] font-mono font-extrabold uppercase';
         dot.className = 'w-2 h-2 rounded-full bg-mintDark animate-pulse';
-        txt.textContent = L('LIVE · KIMI AI', 'EN VIVO · KIMI IA', 'AO VIVO · KIMI IA');
+        txt.textContent = L('LIVE · AI', 'EN VIVO · IA', 'AO VIVO · IA');
         if (note && I18N.ai_mvp_note_live) note.textContent = I18N.ai_mvp_note_live[state.lang];
       } else {
         pill.className = 'inline-flex items-center gap-1.5 rounded-full bg-butter border-2 border-ink px-2.5 py-0.5 text-[10px] font-mono font-extrabold uppercase';
@@ -2212,10 +2212,10 @@
           if (data && data.ok && data.configured) {
             state.agentMode = 'live';
             state.agentModel = data.model || 'kimi-k3.1-pro';
-            console.info(`[Scout AI] Live Kimi AI enabled (${state.agentModel} @ ${data.baseUrlHost}).`);
+            console.info(`[Scout AI] Live AI enabled (${state.agentModel} @ ${data.baseUrlHost}).`);
           } else {
             state.agentMode = 'demo';
-            console.warn('[Scout AI] /api/agent is reachable, but KIMI_API_KEY is not configured (add it in Vercel Env Vars and Redeploy). Using local demo mode.');
+            console.warn('[Scout AI] /api/agent is reachable, but KEY is not configured. Using local demo mode.');
           }
         }
       } catch (err) {
@@ -2607,7 +2607,7 @@
         bgClass: theme.bg,
         pillClass: theme.pill,
         name: makeTri(v.name || 'Custom Shield Vault'),
-        subtitle: makeTri(v.subtitle || 'Kimi AI Custom Vault'),
+        subtitle: makeTri(v.subtitle || 'AI Custom Vault'),
         threat: makeTri(v.threat || ''),
         shield: makeTri(v.shield || ''),
         tagline: makeTri(v.tagline || ''),
@@ -2644,7 +2644,7 @@
         appliedNotes: Array.isArray(data.appliedNotes) ? data.appliedNotes : [],
         sources: Array.isArray(data.sources) ? data.sources : [],
         agentReply: String(data.agentReply || ''),
-        poweredBy: 'kimi',
+        poweredBy: 'agent',
         model: data.model || state.agentModel || 'kimi-k3.1-pro',
         searchEndpoint: data.searchEndpoint || '',
         isRefinement: Boolean(isRefinement)
@@ -2738,11 +2738,11 @@
             } else {
               apiErrorNotice = resp.data && resp.data.message
                 ? String(resp.data.message)
-                : L('Kimi API error — showing local demo fallback.', 'Error de Kimi API — mostrando respaldo demo local.', 'Erro na Kimi API — exibindo fallback demo local.');
+                : L('API error — showing local demo fallback.', 'Error de API — mostrando respaldo demo local.', 'Erro na API — exibindo fallback demo local.');
             }
           } catch (netErr) {
             if (netErr && netErr.name === 'AbortError') {
-              apiErrorNotice = L('Kimi AI timed out — showing local demo fallback.', 'Kimi IA tardó demasiado — mostrando respaldo local.', 'Kimi IA expirou — exibindo fallback local.');
+              apiErrorNotice = L('AI timed out — showing local demo fallback.', 'IA tardó demasiado — mostrando respaldo local.', 'IA expirou — exibindo fallback local.');
             } else {
               state.agentMode = 'demo';
               updateAgentStatusBadge();
@@ -2811,8 +2811,8 @@
           if (m.kind === 'typing') {
             const msg = m.liveMode
               ? (m.hasUrl
-                  ? L('Kimi is fetching URL + running live web search…', 'Kimi está leyendo la URL + buscando en la web…', 'Kimi está lendo a URL + buscando na web…')
-                  : L('Kimi Web Search + K3.1 Pro analyzing risks…', 'Kimi Web Search + K3.1 Pro analizando riesgos…', 'Kimi Web Search + K3.1 Pro analisando riscos…'))
+                  ? L('Our Agent is fetching URL + running live web search…', 'Nuestro Agente está leyendo la URL + buscando en la web…', 'Agente está lendo a URL + buscando na web…')
+                  : L('Web Search + analyzing risks…', 'Web Search + analizando riesgos…', 'Web Search + analisando riscos…'))
               : (m.hasUrl
                   ? L('Inspecting URL & mapping inverse RWAs…', 'Analizando URL y buscando RWAs inversos…', 'Analisando URL e mapeando RWAs inversos…')
                   : L('Analyzing income risks & counter-cyclical shield…', 'Analizando tu riesgo de ingreso y escudo…', 'Analisando seu risco de renda e escudo…'));
@@ -2836,7 +2836,7 @@
 
           const r = m.result;
           const starter = getVaultById(r.matchVaultId);
-          const isKimi = r.poweredBy === 'kimi';
+          const isKimi = r.poweredBy === 'Agent';
           const notesHtml = r.appliedNotes && r.appliedNotes.length
             ? `<div class="pt-1 flex flex-wrap gap-1">${r.appliedNotes.map((n) => `<span class="inline-block rounded-full bg-butter border border-ink px-2 py-0.5 text-[10px] font-bold">✦ ${escapeHtml(n)}</span>`).join('')}</div>`
             : '';
@@ -2900,7 +2900,7 @@
       const isCustom = state.agentResultTab === 'custom';
       const activeVault = isCustom ? r.customVault : getVaultById(r.matchVaultId);
       const limit10k = Math.round(10000 * activeVault.ltv);
-      const isKimi = r.poweredBy === 'kimi';
+      const isKimi = r.poweredBy === 'Agent';
 
       const urlStrip = r.urlInsight ? `
         <div class="rounded-xl border-2 border-ink bg-sky/25 px-3 py-2 text-[11px] flex flex-wrap items-center gap-1.5">
@@ -2948,7 +2948,7 @@
                   <span class="neo-pill bg-butter rounded-full px-2 py-0.5 text-[10px] font-mono">LTV ${Math.round(activeVault.ltv * 100)}%</span>
                   ${!isCustom
                     ? `<span class="neo-pill bg-mint rounded-full px-2 py-0.5 text-[10px] font-mono">${r.matchPct}% match</span>`
-                    : `<span class="neo-pill ${isKimi ? 'bg-mint' : 'bg-paper'} rounded-full px-2 py-0.5 text-[10px] font-mono">${isKimi ? 'KIMI LIVE' : 'AI CUSTOM'}</span>`}
+                    : `<span class="neo-pill ${isKimi ? 'bg-mint' : 'bg-paper'} rounded-full px-2 py-0.5 text-[10px] font-mono">${isKimi ? 'AI LIVE' : 'AI CUSTOM'}</span>`}
                 </div>
                 <h3 class="font-display font-bold text-lg leading-tight text-ink">${escapeHtml(activeVault.name[state.lang])}</h3>
                 <p class="text-[11px] font-medium text-ink/70 leading-snug">${escapeHtml(activeVault.subtitle[state.lang])}</p>
