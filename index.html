@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>followd.money — Cofres Anti-Cíclicos + Tarjeta Internacional</title>
 
-  <!-- Vercel Web Analytics -->
-  <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
-
   <!-- Google Fonts: Chunky Storybook Display + Crisp Body + Mono Metrics -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -2097,9 +2094,24 @@
     // ---------------------------------------------------------
     // 10. SCOUT AI AGENT (LIVE KIMI AI ON VERCEL + DEMO FALLBACK)
     // ---------------------------------------------------------
+    function stripAccents(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    }
+
+    function countMatches(re, str) {
+      if (!str) return 0;
+      const flags = re.flags.includes('g') ? re.flags : re.flags + 'g';
+      const matches = str.match(new RegExp(re.source, flags));
+      return matches ? matches.length : 0;
+    }
+
     function getQuickProfiles() {
       return [
         {
+          id: 'dev',
           label: L('💻 Backend Dev (AI risk)', '💻 Dev Backend (riesgo IA)', '💻 Dev Backend (risco IA)'),
           text: L(
             'I am a backend software developer earning in USD; my biggest fear is AI replacing engineering jobs and rising compute costs.',
@@ -2108,6 +2120,7 @@
           )
         },
         {
+          id: 'retail',
           label: L('🏪 Local Retail SME', '🏪 PyME Retail ARS', '🏪 PME Varejo BRL'),
           text: L(
             'I own a local brick-and-mortar retail SME competing against e-commerce giants and US productivity inflation.',
@@ -2116,6 +2129,7 @@
           )
         },
         {
+          id: 'agri',
           label: L('🌾 Soybean Farmer', '🌾 Productor de Soja', '🌾 Produtor de Soja'),
           text: L(
             'I run a soybean farm in the Pampas; a severe drought can wipe out my local harvest volume.',
@@ -2124,6 +2138,7 @@
           )
         },
         {
+          id: 'oil',
           label: L('🛢️ Oil Operator', '🛢️ Productor de Petróleo', '🛢️ Operador de Petróleo'),
           text: L(
             'Independent crude oil producer exposed to a barrel price crash below breakeven.',
@@ -2132,6 +2147,7 @@
           )
         },
         {
+          id: 'ai_saas',
           label: L('🚀 AI Startup SaaS', '🚀 Startup IA SaaS', '🚀 Startup IA SaaS'),
           text: L(
             'B2B AI SaaS startup spending 40% of costs on GPU cloud inference and API tokens.',
@@ -2140,6 +2156,7 @@
           )
         },
         {
+          id: 'policy',
           label: L('🏛️ Policy-Exposed Biz', '🏛️ Sector Regulado', '🏛️ Setor Regulado'),
           text: L(
             'Fintech company sensitive to sudden US Congress regulations, tariffs and compliance laws.',
@@ -2152,7 +2169,7 @@
 
     function extractDomainFromText(text) {
       if (!text || typeof text !== 'string') return null;
-      const m = text.match(/\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com\.ar|com\.br|com\.mx|com|io|ai|dev|app|tech|shop|store|xyz|gov|org|net|ar|br|mx|co))\b/i);
+      const m = text.match(/\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com\.ar|com\.br|com\.mx|com\.co|com\.uy|co\.uk|com|io|ai|dev|app|tech|shop|store|xyz|eth|gov|mil|org|net|ar|br|mx|cl|co|uy|pe|es|pt|uk|eu))\b/i);
       return m ? m[1].toLowerCase() : null;
     }
 
@@ -2183,22 +2200,27 @@
         return;
       }
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
+      // 6s timeout gives Vercel serverless cold starts room before falling back to demo
+      const timer = setTimeout(() => controller.abort(), 6000);
       try {
         const res = await fetch('/api/agent', { method: 'GET', signal: controller.signal });
         if (!res.ok) {
           state.agentMode = 'demo';
+          console.warn(`[Scout AI] /api/agent GET returned HTTP ${res.status}. Verify api/agent.js sits inside the /api folder on GitHub/Vercel. Using local demo mode.`);
         } else {
           const data = await res.json();
           if (data && data.ok && data.configured) {
             state.agentMode = 'live';
             state.agentModel = data.model || 'kimi-k3.1-pro';
+            console.info(`[Scout AI] Live Kimi AI enabled (${state.agentModel} @ ${data.baseUrlHost}).`);
           } else {
             state.agentMode = 'demo';
+            console.warn('[Scout AI] /api/agent is reachable, but KIMI_API_KEY is not configured (add it in Vercel Env Vars and Redeploy). Using local demo mode.');
           }
         }
       } catch (err) {
         state.agentMode = 'demo';
+        console.warn('[Scout AI] Could not reach /api/agent; using local demo mode.', err && err.message ? err.message : '');
       } finally {
         clearTimeout(timer);
         updateAgentStatusBadge();
@@ -2240,7 +2262,7 @@
       if (state.agentBusy) return;
       const item = getQuickProfiles()[idx];
       if (!item) return;
-      processAgentTurn(item.text, '');
+      processAgentTurn(item.text, '', { isPreset: true, presetId: item.id });
     }
 
     function submitAgentUrl() {
@@ -2271,27 +2293,82 @@
       renderAgentResultPanel();
     }
 
-    function runAiProfileAnalysis(rawText, explicitUrl) {
-      const text = (rawText || '').toLowerCase();
+    // Local heuristic fallback engine (used offline / before KIMI_API_KEY is set on Vercel)
+    function runAiProfileAnalysis(rawText, explicitUrl, presetId) {
+      // Normalize accents and keep text & domain strictly separated so ".com" never matches ".co"
+      const normText = stripAccents(rawText || '');
       const domain = explicitUrl
         ? explicitUrl.replace(/^https?:\/\//i, '').replace(/^www\./i, '').split('/')[0].toLowerCase()
         : extractDomainFromText(rawText);
-      const combined = `${text} ${domain || ''}`;
 
-      const hasEm = /\.ar|\.br|\.mx|\.co|ars|brl|mxn|argentina|brasil|brazil|latam|devalua|inflac|cepo|pyme|pme|sme/.test(combined);
-      const hasDev = /dev|software|program|backend|frontend|coder|ai|ia|saas|gpu|cloud|\.dev|\.ai|\.io/.test(combined);
-      const hasAgri = /soja|soy|agro|farm|campo|cosecha|sequia|drought|safra|trigo|maiz/.test(combined);
-      const hasOil = /oil|petrol|crude|wti|barril|energy|energi|gas/.test(combined);
-      const hasRetail = /retail|shop|store|tienda|varejo|comercio|ecommerce|local|\.shop|\.store/.test(combined);
-      const hasPolicy = /politi|congre|gov|tariff|arancel|regula|fintech|lobby|\.gov/.test(combined);
-      const wantsSafe = /segur|safe|conserv|t-bill|ltv|liquidez|95/.test(combined);
+      // Strict TLD checks (end-anchored)
+      const isArDomain = !!domain && /\.ar$/i.test(domain);
+      const isBrDomain = !!domain && /\.br$/i.test(domain);
+      const isEmDomain = !!domain && /\.(?:ar|br|mx|co|cl|pe|uy|bo|py|ec|ve)$/i.test(domain);
+      const isDevDomain = !!domain && /\.(?:dev|ai|io|tech|app)$/i.test(domain);
+      const isRetailDomain = !!domain && /\.(?:shop|store)$/i.test(domain);
+      const isGovDomain = !!domain && /\.(?:gov|mil)$/i.test(domain);
+
+      // Strict word-boundary scoring across every archetype (prevents Spanish "Soy" -> "soybean", "ai" -> "retail", "dev" -> "devaluación", "gas" -> "gastos", "oil" -> "soil")
+      const scores = {
+        agri:
+          countMatches(/\b(?:soja|soya|soybeans?|agrobusiness|agronegocios?|agropecuari[a-z]*|agricult[a-z]*|agro|farm(?:er|ers|ing|land)?|cosechas?|sequias?|droughts?|secas?|geadas?|heladas?|safras?|trigo|maiz|corn|wheat|granos?|grains?|pampas?|harvests?|campo\s+(?:argentino|brasilero|agricola|rural))\b/g, normText) * 2 +
+          countMatches(/\bsoy\s+(?:beans?|farm|farmer|farmers|crop|crops|harvest|producer|grower|prices?|etf|futures|oil|meal)\b|\b(?:grow|farm|produce|export|plant|harvest|sell)\s+soy\b/g, normText) * 3,
+        oil:
+          countMatches(/\b(?:oil|petrol[a-z]*|crude|crudo|wti|brent|barril[a-z]*|barrels?|opec|opep|drilling|fracking|vaca\s+muerta|permian|hydrocarbons?|hidrocarburos?|natural\s+gas|gas\s+(?:natural|producer|field|well|price)|energy\s+producer|combustible[s]?)\b/g, normText) * 2,
+        retail:
+          countMatches(/\b(?:retail[a-z]*|e-?commerce|ecommerce|marketplace|brick-and-mortar|dtc|varejo|comercio|tiendas?|lojas?|shops?|stores?|mercado\s+libre|amazon|local\s+(?:retail|shop|store|merchant|business|commerce))\b/g, normText) * 2 +
+          (isRetailDomain ? 4 : 0),
+        dev:
+          countMatches(/\b(?:devs?|developers?|desarrollador[a-z]*|desenvolvedor[a-z]*|software|programador[a-z]*|programmers?|backend|frontend|fullstack|full-stack|devops|coders?|coding|ai|ia|saas|gpus?|compute|computo|computacao|inferencia|inference|cloud|nube|nuvem|llms?|api\s+tokens?|tokens?)\b/g, normText) * 2 +
+          (isDevDomain ? 4 : 0),
+        policy:
+          countMatches(/\b(?:politic[a-z]*|congress|congreso|congresso|senate|senado|capitol[a-z]*|tariffs?|arancel[a-z]*|tarifas?|regulat[a-z]*|regulac[a-z]*|regulament[a-z]*|regulatori[a-z]*|fintech|lobby[a-z]*|compliance|lawmakers?|legislat[a-z]*|leyes|leis|elections?|eleccion[a-z]*|eleico[a-z]*)\b/g, normText) * 2 +
+          (isGovDomain ? 4 : 0)
+      };
+
+      const hasEm =
+        isEmDomain ||
+        /\b(?:ars|brl|mxn|cop|clp|uyu|argentin[a-z]*|brasil|brazil|colombia|chile|peru|uruguay|mexico|latam|devalua[a-z]*|desvaloriz[a-z]*|inflac[a-z]*|inflat[a-z]*|cepo|corralito|pymes?|pmes?|smes?|emergent[a-z]*|emerging|dolar|dollar)\b/.test(normText);
+      const wantsSafe =
+        /\b(?:conservador[a]?|conservativ[a-z]*|safe|safety|segura|seguro|bajo\s+riesgo|baixo\s+risco|low\s+risk|t-?bills?|sgovc?|ltv\s+alto|high\s+ltv|alta\s+liquidez|max\s+liquidity|treasury|tesoreria|tesouraria)\b/.test(normText);
+
+      // Explicit quick-profile button correlation guarantees deterministic routing
+      let winner = 'em_sme';
+      if (presetId === 'dev' || presetId === 'ai_saas') {
+        winner = 'dev';
+      } else if (presetId === 'retail') {
+        winner = 'retail';
+      } else if (presetId === 'agri') {
+        winner = 'agri';
+      } else if (presetId === 'oil') {
+        winner = 'oil';
+      } else if (presetId === 'policy') {
+        winner = 'policy';
+      } else {
+        let bestScore = 0;
+        Object.keys(scores).forEach((key) => {
+          if (scores[key] > bestScore) {
+            bestScore = scores[key];
+            winner = key;
+          }
+        });
+      }
 
       const urlInsight = domain
         ? {
             domain,
             clues: [
-              { es: domain.endsWith('.ar') ? 'Riesgo ARS/LatAm' : domain.endsWith('.br') ? 'Riesgo BRL/LatAm' : 'Dominio analizado', pt: domain.endsWith('.br') ? 'Risco BRL/LatAm' : 'Domínio analisado', en: domain.endsWith('.ar') ? 'ARS/LatAm FX risk' : domain.endsWith('.br') ? 'BRL/LatAm FX risk' : 'Domain scanned' },
-              { es: hasDev ? 'Sector Tech/IA' : hasRetail ? 'Comercio/Retail' : 'Exposición macro', pt: hasDev ? 'Setor Tech/IA' : hasRetail ? 'Varejo/E-com' : 'Exposição macro', en: hasDev ? 'Tech/AI sector' : hasRetail ? 'Retail/DTC' : 'Macro exposure' }
+              {
+                es: isArDomain ? 'Riesgo ARS/LatAm' : isBrDomain ? 'Riesgo BRL/LatAm' : isEmDomain ? 'Riesgo FX/LatAm' : 'Dominio analizado',
+                pt: isBrDomain ? 'Risco BRL/LatAm' : isArDomain ? 'Risco ARS/LatAm' : isEmDomain ? 'Risco FX/LatAm' : 'Domínio analisado',
+                en: isArDomain ? 'ARS/LatAm FX risk' : isBrDomain ? 'BRL/LatAm FX risk' : isEmDomain ? 'EM FX risk' : 'Domain scanned'
+              },
+              {
+                es: winner === 'dev' ? 'Sector Tech/IA' : winner === 'retail' ? 'Comercio/Retail' : winner === 'agri' ? 'Sector Agro' : winner === 'oil' ? 'Energía/Petróleo' : winner === 'policy' ? 'Sector Regulado' : 'Exposición macro',
+                pt: winner === 'dev' ? 'Setor Tech/IA' : winner === 'retail' ? 'Varejo/E-com' : winner === 'agri' ? 'Setor Agro' : winner === 'oil' ? 'Energia/Petróleo' : winner === 'policy' ? 'Setor Regulado' : 'Exposição macro',
+                en: winner === 'dev' ? 'Tech/AI sector' : winner === 'retail' ? 'Retail/DTC' : winner === 'agri' ? 'Agribusiness' : winner === 'oil' ? 'Energy/Crude' : winner === 'policy' ? 'Policy-sensitive' : 'Macro exposure'
+              }
             ]
           }
         : null;
@@ -2301,7 +2378,7 @@
       let matchPct = 86;
       const appliedNotes = [];
 
-      if (hasAgri) {
+      if (winner === 'agri') {
         matchVaultId = 'crisis';
         matchPct = 82;
         customVault = {
@@ -2329,7 +2406,7 @@
           }
         };
         appliedNotes.push(L('Commodity inverse hedge', 'Cobertura inversa agro', 'Proteção inversa agro'));
-      } else if (hasOil) {
+      } else if (winner === 'oil') {
         matchVaultId = 'crisis';
         matchPct = 79;
         customVault = {
@@ -2357,7 +2434,7 @@
           }
         };
         appliedNotes.push(L('Short energy sleeve', 'Pata inversa energía', 'Posição inversa energia'));
-      } else if (hasRetail) {
+      } else if (winner === 'retail') {
         matchVaultId = 'autopilot';
         matchPct = 88;
         customVault = {
@@ -2385,21 +2462,30 @@
           }
         };
         appliedNotes.push(L('Competitor equity hedge', 'Cobertura en competidores', 'Hedge em concorrentes'));
-      } else if (hasDev) {
+      } else if (winner === 'dev') {
+        const isAiSaas = presetId === 'ai_saas' || /\b(?:gpu|gpus|compute|computo|inference|inferencia|saas|tokens)\b/.test(normText);
         matchVaultId = 'jobproof';
         matchPct = 92;
         customVault = {
-          id: 'ai_dev_custom',
+          id: isAiSaas ? 'ai_saas_custom' : 'ai_dev_custom',
           category: 'custom',
           ltv: wantsSafe ? 0.90 : 0.80,
           bgClass: 'bg-sky/40',
           pillClass: 'bg-sky',
-          name: { es: 'Cofre Dev + Cómputo IA', pt: 'Cofre Dev + Computação IA', en: 'Dev Compute Shield' },
-          subtitle: { es: 'Anti-reemplazo IA e inflación GPU', pt: 'Anti-substituição IA e custo GPU', en: 'AI layoff & GPU inflation hedge' },
-          threat: { es: 'Automatización de código, caída de tarifas o suba de GPUs', pt: 'Automação de código, queda salarial ou alta de GPUs', en: 'Code automation, tech layoffs & cloud GPU inflation' },
-          shield: { es: 'NVDA + Anthropic (SPV*) + SGOVc', pt: 'NVDA + Anthropic (SPV*) + SGOVc', en: 'NVDA + Anthropic (SPV*) + SGOVc' },
+          name: isAiSaas
+            ? { es: 'Cofre SaaS · Inflación GPU', pt: 'Cofre SaaS · Inflação GPU', en: 'AI SaaS Compute Shield' }
+            : { es: 'Cofre Dev + Cómputo IA', pt: 'Cofre Dev + Computação IA', en: 'Dev Compute Shield' },
+          subtitle: isAiSaas
+            ? { es: 'Cobertura de costos GPU e inferencia', pt: 'Proteção contra custo de GPU e IA', en: 'Cloud GPU & inference cost hedge' }
+            : { es: 'Anti-reemplazo IA e inflación GPU', pt: 'Anti-substituição IA e custo GPU', en: 'AI layoff & GPU inflation hedge' },
+          threat: isAiSaas
+            ? { es: 'Suba de GPUs, nube y tokens de inferencia comprime márgenes', pt: 'Alta de GPUs, nuvem e tokens aperta margens', en: 'GPU scarcity & API token spikes crush SaaS margins' }
+            : { es: 'Automatización de código, caída de tarifas o suba de GPUs', pt: 'Automação de código, queda salarial ou alta de GPUs', en: 'Code automation, tech layoffs & cloud GPU inflation' },
+          shield: hasEm && !isAiSaas
+            ? { es: 'NVDA + Anthropic (SPV*) + SGOVc', pt: 'NVDA + Anthropic (SPV*) + SGOVc', en: 'NVDA + Anthropic (SPV*) + SGOVc' }
+            : { es: 'NVDA + Anthropic (SPV*) + SpaceX/xAI (SPV*)', pt: 'NVDA + Anthropic (SPV*) + SpaceX/xAI (SPV*)', en: 'NVDA + Anthropic (SPV*) + SpaceX/xAI (SPV*)' },
           tagline: { es: 'Si los modelos y GPUs se vuelven más caros y reemplazan horas dev, este cofre te respalda.', pt: 'Se os modelos e GPUs sobem e substituem horas dev, este cofre te protege.', en: 'If AI labs and GPUs squeeze dev income or margins, this vault offsets the blow.' },
-          assets: hasEm
+          assets: hasEm && !isAiSaas
             ? [
                 { ticker: 'NVDA', label: 'NVIDIA', pct: 35, color: '#7EF2B2' },
                 { ticker: 'ANT*', label: 'Anthropic (SPV*)', pct: 30, color: '#8DD8FF' },
@@ -2418,8 +2504,9 @@
             eventText: { es: 'Escasez de chips e IA agresiva golpean ingresos tech: tu cofre AI/hardware expande tu límite.', pt: 'Escassez de chips e IA forte afetam renda tech: seu cofre expande o limite.', en: 'Compute inflation and AI automation hit tech wages: hardware/AI collateral expands your card.' }
           }
         };
-        if (hasEm) appliedNotes.push(L('Added T-Bills for EM FX', 'Sumé T-Bills por riesgo FX', 'Adicionei T-Bills p/ câmbio'));
-      } else if (hasPolicy) {
+        if (hasEm && !isAiSaas) appliedNotes.push(L('Added T-Bills for EM FX', 'Sumé T-Bills por riesgo FX', 'Adicionei T-Bills p/ câmbio'));
+        if (isAiSaas) appliedNotes.push(L('Compute cost hedge', 'Cobertura costo cómputo/GPU', 'Proteção custo GPU'));
+      } else if (winner === 'policy') {
         matchVaultId = 'capitol';
         matchPct = 91;
         customVault = {
@@ -2497,7 +2584,7 @@
         sources: [],
         agentReply: '',
         poweredBy: 'demo',
-        isRefinement: state.agentMessages.filter((m) => m.role === 'user').length > 1
+        isRefinement: !presetId && state.agentMessages.filter((m) => m.role === 'user').length > 1
       };
     }
 
@@ -2558,25 +2645,28 @@
         sources: Array.isArray(data.sources) ? data.sources : [],
         agentReply: String(data.agentReply || ''),
         poweredBy: 'kimi',
-        model: String(data.model || state.agentModel || 'kimi-k3.1-pro'),
-        searchEndpoint: String(data.searchEndpoint || 'search_pro'),
-        fetchedUrl: safeHttpUrl(data.fetchedUrl),
+        model: data.model || state.agentModel || 'kimi-k3.1-pro',
+        searchEndpoint: data.searchEndpoint || '',
         isRefinement: Boolean(isRefinement)
       };
     }
 
-    async function callKimiAgentApi(text, explicitUrl) {
-      const history = state.agentMessages
-        .filter((m) => m.role === 'user' || m.kind === 'result')
-        .slice(-6)
-        .map((m) => ({
-          role: m.role,
-          text: m.role === 'user'
-            ? m.text
-            : (m.result && m.result.agentReply ? m.result.agentReply : (m.result ? m.result.customVault.name[state.lang] : ''))
-        }));
+    async function callKimiAgentApi(text, explicitUrl, opts) {
+      const isPreset = Boolean(opts && opts.isPreset);
+      const presetId = opts && opts.presetId ? String(opts.presetId) : '';
+      const history = isPreset
+        ? []
+        : state.agentMessages
+            .filter((m) => m.role === 'user' || m.kind === 'result')
+            .slice(-6)
+            .map((m) => ({
+              role: m.role,
+              text: m.role === 'user'
+                ? m.text
+                : (m.result && m.result.agentReply ? m.result.agentReply : (m.result ? m.result.customVault.name[state.lang] : ''))
+            }));
 
-      const currentProfile = state.agentLastResult
+      const currentProfile = !isPreset && state.agentLastResult
         ? {
             name: state.agentLastResult.customVault.name[state.lang],
             threat: state.agentLastResult.customVault.threat[state.lang],
@@ -2586,7 +2676,7 @@
         : null;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 58000);
+      const timer = setTimeout(() => controller.abort(), 56000);
       try {
         const res = await fetch('/api/agent', {
           method: 'POST',
@@ -2595,6 +2685,8 @@
             lang: state.lang,
             text: text || '',
             url: explicitUrl || '',
+            resetContext: isPreset,
+            presetId,
             history,
             currentProfile
           }),
@@ -2607,7 +2699,9 @@
       }
     }
 
-    async function processAgentTurn(text, explicitUrl) {
+    async function processAgentTurn(text, explicitUrl, opts) {
+      const isPreset = Boolean(opts && opts.isPreset);
+      const presetId = opts && opts.presetId ? String(opts.presetId) : '';
       try {
         state.agentBusy = true;
         const userDisplay = explicitUrl
@@ -2631,15 +2725,16 @@
 
         if (window.location.protocol !== 'file:' && window.location.protocol !== 'blob:' && state.agentMode !== 'demo') {
           try {
-            const resp = await callKimiAgentApi(text, explicitUrl);
+            const resp = await callKimiAgentApi(text, explicitUrl, { isPreset, presetId });
             if (resp.ok) {
               state.agentMode = 'live';
               state.agentModel = resp.data.model || state.agentModel;
               updateAgentStatusBadge();
-              result = adaptKimiResponseToResult(resp.data, priorTurns > 0);
+              result = adaptKimiResponseToResult(resp.data, !isPreset && priorTurns > 0);
             } else if (resp.status === 404 || resp.status === 405 || resp.status === 503) {
               state.agentMode = 'demo';
               updateAgentStatusBadge();
+              console.warn(`[Scout AI] /api/agent POST returned HTTP ${resp.status}. Falling back to local demo engine.`, resp.data);
             } else {
               apiErrorNotice = resp.data && resp.data.message
                 ? String(resp.data.message)
@@ -2659,7 +2754,7 @@
 
         if (!result) {
           await new Promise((resolve) => setTimeout(resolve, 420));
-          result = runAiProfileAnalysis(text, explicitUrl);
+          result = runAiProfileAnalysis(text, explicitUrl, presetId);
           result.poweredBy = 'demo';
         }
 
